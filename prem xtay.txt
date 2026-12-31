@@ -1,4 +1,4 @@
--- X-TAY HUB | v4.3 PREMIUM — FIXED FLY (v29-style) + FIXED HATS + FIXED WORLD
+-- X-TAY HUB | v4.3 PREMIUM — FIXED FLY (v29-style) + FIXED HATS + FIXED WORLD + INVISIBLE
 local Players=game:GetService("Players")
 local CoreGui=game:GetService("CoreGui")
 local UIS=game:GetService("UserInputService")
@@ -64,6 +64,7 @@ local S={
  jumpSpeedEnabled=false, jumpSpeed=50, jumpPowerEnabled=false, jumpPower=50,
  infJump=false, noclip=false, speedMult=1, bhop=false, bhopSpeed=22,
  flyWings=false, flyWingsColor=Color3.fromRGB(0,255,170), xmasWings=false,
+ invisible=false, invisibleKey=Enum.KeyCode.V, invisibleTransparency=0.65,
  hitboxes=false, hitboxSize=1.2, hitboxTransparency=0.7,
  hitboxColor=Color3.fromRGB(255,0,0), xmasHitbox=false,
  snow=true, snowCount=80, snowSize=3, snowColor=Color3.fromRGB(255,255,255),
@@ -960,7 +961,6 @@ function rebuildVisuals()
   end
  end
 
- -- ================= HATS (FIXED via SpecialMesh.Scale) =================
  if S.hat and head then
   local hatFolder=Instance.new("Folder"); hatFolder.Name="XT_Hat"; hatFolder.Parent=visFolder
   local function weld(part,offset,angles)
@@ -1022,7 +1022,7 @@ function rebuildVisuals()
  end
 end
 
--- ================= FLY (v29-style, works) =================
+-- ================= FLY =================
 local flyBV,flyGyro
 
 function flyStart()
@@ -1103,6 +1103,33 @@ task.spawn(function()
   if c and S.noclip then for _,p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide=false end end end
  end
 end)
+
+-- ================= INVISIBLE =================
+local function applyInvisible(on)
+ local c=getChar(); if not c then return end
+ for _,part in ipairs(c:GetDescendants()) do
+  if part:IsA("BasePart") then
+   pcall(function() part.LocalTransparencyModifier=on and S.invisibleTransparency or 0 end)
+  elseif part:IsA("Decal") or part:IsA("Texture") then
+   pcall(function() part.Transparency=on and 1 or 0 end)
+  end
+ end
+end
+task.spawn(function()
+ while true do
+  task.wait(0.15)
+  if unloaded then break end
+  if S.invisible then applyInvisible(true) end
+ end
+end)
+regConn(UIS.InputBegan:Connect(function(i,gp)
+ if gp or unloaded then return end
+ if S.invisibleKey and (i.KeyCode==S.invisibleKey or i.UserInputType==S.invisibleKey) then
+  S.invisible=not S.invisible
+  applyInvisible(S.invisible)
+  if not S.invisible then applyInvisible(false) end
+ end
+end))
 
 -- ================= ESP =================
 local espLayer=regInst(mk("Frame",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,ZIndex=10},gui))
@@ -1737,7 +1764,8 @@ local pageMove=newPage("Movement")
 local secFly=newSection(pageMove,"fly")
 local secWalk=newSection(pageMove,"walk")
 local secMMisc=newSection(pageMove,"misc")
-S.subTabs["Movement"]={"fly","walk","misc"}
+local secInvis=newSection(pageMove,"invisible")
+S.subTabs["Movement"]={"fly","walk","misc","invisible"}
 
 sectionTitle(secFly,"FLY")
 toggleRow(secFly,"Fly","fly",S,function(v) setFly(v) end)
@@ -1765,6 +1793,12 @@ sliderRow(secMMisc,"Speed x",1,5,1,function(v) S.speedMult=v end)
 toggleRow(secMMisc,"Bunny Hop","bhop",S)
 sliderRow(secMMisc,"Bhop Speed",10,100,22,function(v) S.bhopSpeed=v end)
 finalizeSection(secMMisc)
+
+sectionTitle(secInvis,"INVISIBLE")
+toggleRow(secInvis,"Invisible Enabled","invisible",S,function(v) applyInvisible(v) end)
+sliderRow(secInvis,"Transparency x100",10,90,65,function(v) S.invisibleTransparency=v/100; applyInvisible(S.invisible) end)
+keyRow(secInvis,"Invisible Key",S.invisibleKey,function(k) S.invisibleKey=k end)
+finalizeSection(secInvis)
 
 local pageMisc=newPage("Misc")
 local secHitboxes=newSection(pageMisc,"hitboxes")
