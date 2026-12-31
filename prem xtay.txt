@@ -1,4 +1,4 @@
--- X-TAY HUB | v4.3 PREMIUM — FIXED FLY (v29-style) + FIXED HATS + FIXED WORLD + INVISIBLE
+-- X-TAY HUB | v4.3 PREMIUM — FIXED FLY + FIXED HATS + FIXED WORLD + INVISIBLE (replicated) + HALO RING (balls)
 local Players=game:GetService("Players")
 local CoreGui=game:GetService("CoreGui")
 local UIS=game:GetService("UserInputService")
@@ -64,7 +64,7 @@ local S={
  jumpSpeedEnabled=false, jumpSpeed=50, jumpPowerEnabled=false, jumpPower=50,
  infJump=false, noclip=false, speedMult=1, bhop=false, bhopSpeed=22,
  flyWings=false, flyWingsColor=Color3.fromRGB(0,255,170), xmasWings=false,
- invisible=false, invisibleKey=Enum.KeyCode.V, invisibleTransparency=0.65,
+ invisible=false, invisibleKey=Enum.KeyCode.V, invisibleTransparency=1.0,
  hitboxes=false, hitboxSize=1.2, hitboxTransparency=0.7,
  hitboxColor=Color3.fromRGB(255,0,0), xmasHitbox=false,
  snow=true, snowCount=80, snowSize=3, snowColor=Color3.fromRGB(255,255,255),
@@ -78,6 +78,16 @@ local S={
  hat=false, hatType="Santa", hatColor=Color3.fromRGB(220,30,30), hatColor2=Color3.fromRGB(255,255,255),
  snowStep=false, snowStepColor=Color3.fromRGB(0,220,255),
  selfRing=false, selfRingColor=Color3.fromRGB(0,255,170), selfRingRadius=3,
+ haloRing=true,
+ haloColor=Color3.fromRGB(255,255,255),
+ haloRadius=0.72,
+ haloDots=32,
+ haloHeight=1.4,
+ haloThickness=0.11,
+ haloBrightness=1.2,
+ haloLightRange=3,
+ haloTransparency=0.0,
+ haloSpeed=2.0,
 }
 
 local unloaded=false
@@ -861,6 +871,7 @@ end
 -- ================= VISUALS =================
 local function clearVisuals()
  if unloaded then return end
+ local oldBloom=Lighting:FindFirstChild("XT_HaloBloom"); if oldBloom then oldBloom:Destroy() end
  local c=getChar()
  if c then
   for _,obj in ipairs(c:GetDescendants()) do if obj.Name:match("^XT_") then pcall(function() obj:Destroy() end) end end
@@ -874,8 +885,9 @@ function rebuildVisuals()
  local c=getChar(); if not c or unloaded then return end
  visFolder=Instance.new("Folder"); visFolder.Name="XT_Visuals"; visFolder.Parent=c
  local root=getRoot(c); local head=getHead(c)
+ local invOn=S.invisible
 
- if (S.auraNeon or S.auraFire) and root then
+ if (S.auraNeon or S.auraFire) and root and not invOn then
   local hl=Instance.new("Highlight"); hl.Name="XT_AuraHighlight"
   hl.FillColor=S.auraColor; hl.OutlineColor=S.auraColor
   hl.FillTransparency=S.espHighlightFill; hl.OutlineTransparency=S.espHighlightOutline; hl.Parent=visFolder
@@ -891,7 +903,7 @@ function rebuildVisuals()
   end
  end
 
- if S.particles and root then
+ if S.particles and root and not invOn then
   local part=Instance.new("Part"); part.Name="XT_ParticlePart"; part.Size=Vector3.new(1,1,1); part.Transparency=1
   part.CanCollide=false; part.Anchored=false; part.Massless=true; part.Parent=visFolder; part.CFrame=root.CFrame
   local w=Instance.new("Weld"); w.Part0=root; w.Part1=part; w.C0=CFrame.new(); w.Parent=part
@@ -900,14 +912,14 @@ function rebuildVisuals()
   pa.Lifetime=NumberRange.new(0.6,1.2); pa.Speed=NumberRange.new(4,8); pa.SpreadAngle=Vector2.new(180,180); pa.Size=NumberSequence.new(0.6); pa.Parent=part
  end
 
- if S.trail and root then
+ if S.trail and root and not invOn then
   local a0=Instance.new("Attachment"); a0.Name="XT_TrailA0"; a0.Position=Vector3.new(-0.7,-0.5,0); a0.Parent=root
   local a1=Instance.new("Attachment"); a1.Name="XT_TrailA1"; a1.Position=Vector3.new(0.7,-0.5,0); a1.Parent=root
   local tr=Instance.new("Trail"); tr.Name="XT_Trail"; tr.Attachment0=a0; tr.Attachment1=a1
   tr.Color=ColorSequence.new(S.trailColor); tr.Lifetime=0.5; tr.MinLength=0.1; tr.Parent=visFolder
  end
 
- if (S.wings or S.xmasWings or (S.fly and S.flyWings)) and root then
+ if (S.wings or S.xmasWings or (S.fly and S.flyWings)) and root and not invOn then
   local folder=Instance.new("Folder"); folder.Name="XT_Wings"; folder.Parent=visFolder
   local wcol=S.wings and S.wingsColor or S.flyWingsColor
   local xmas=S.xmasWings
@@ -930,20 +942,74 @@ function rebuildVisuals()
   end
  end
 
- if S.auraCircle and root then
-  local folder=Instance.new("Folder"); folder.Name="XT_AuraCircle"; folder.Parent=visFolder
-  for i=1,24 do
-   local angle=(i/24)*math.pi*2
-   local p=Instance.new("Part"); p.Name="XT_CircleDot"; p.Size=Vector3.new(0.25,0.25,0.25)
-   p.Material=Enum.Material.Neon; p.Color=S.auraCircleColor; p.Transparency=0.1
-   p.CanCollide=false; p.CanTouch=false; p.CanQuery=false; p.Massless=true; p.Anchored=false; p.Parent=folder
-   local w=Instance.new("Weld"); w.Part0=root; w.Part1=p
-   w.C0=CFrame.new(math.cos(angle)*S.auraCircleRadius,-2.5,math.sin(angle)*S.auraCircleRadius); w.Parent=p
-   p.CFrame=root.CFrame*w.C0
+ -- HALO RING — бусины-шары (Enum.PartType.Ball)
+ if S.haloRing and head and not invOn then
+  local folder=Instance.new("Folder"); folder.Name="XT_HaloRing"; folder.Parent=visFolder
+  local n=math.clamp(S.haloDots,8,64)
+  local R=S.haloRadius
+  local H=S.haloHeight
+  local th=math.max(S.haloThickness,0.02)
+  local transp=math.clamp(S.haloTransparency,0,1)
+
+  local hl=Instance.new("Highlight"); hl.Name="XT_HaloHighlight"
+  hl.FillColor=S.haloColor; hl.OutlineColor=S.haloColor
+  hl.FillTransparency=0.55; hl.OutlineTransparency=0.35
+  hl.Parent=folder
+
+  local core=Instance.new("Part"); core.Name="XT_HaloCore"
+  core.Size=Vector3.new(0.1,0.1,0.1); core.Transparency=1
+  core.Material=Enum.Material.Neon; core.Color=S.haloColor
+  core.CanCollide=false; core.CanTouch=false; core.CanQuery=false; core.CastShadow=false; core.Massless=true
+  core.Anchored=false; core.Parent=folder
+  local wc=Instance.new("Weld"); wc.Part0=head; wc.Part1=core
+  wc.C0=CFrame.new(0,H,0); wc.Parent=core
+  core.CFrame=head.CFrame*wc.C0
+  local pl=Instance.new("PointLight"); pl.Color=S.haloColor
+  pl.Brightness=math.clamp(S.haloBrightness,0.1,5)
+  pl.Range=math.clamp(S.haloLightRange,1,12)
+  pl.Shadows=false; pl.Parent=core
+
+  for i=1,n do
+   local a=(i/n)*math.pi*2
+   local p=Instance.new("Part"); p.Name="XT_HaloDot"
+   p.Shape=Enum.PartType.Ball
+   p.Size=Vector3.new(th,th,th)
+   p.Material=Enum.Material.Neon
+   p.Color=S.haloColor
+   p.Transparency=transp
+   p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
+   p.CastShadow=false; p.Massless=true; p.Anchored=false
+   p.Parent=folder
+   local w=Instance.new("Weld"); w.Part0=head; w.Part1=p
+   w.C0=CFrame.new(math.cos(a)*R,H,math.sin(a)*R); w.Parent=p
+   p.CFrame=head.CFrame*w.C0
   end
  end
 
- if S.orbit and root then
+ if S.haloRing then
+  local be=Lighting:FindFirstChild("XT_HaloBloom")
+  if not be then
+   be=Instance.new("BloomEffect"); be.Name="XT_HaloBloom"
+   be.Intensity=0.35; be.Size=18; be.Threshold=1.6
+   be.Parent=Lighting
+  end
+ end
+
+ if S.auraCircle and head and not invOn then
+  local folder=Instance.new("Folder"); folder.Name="XT_AuraCircle"; folder.Parent=visFolder
+  for i=1,24 do
+   local angle=(i/24)*math.pi*2
+   local p=Instance.new("Part"); p.Name="XT_CircleDot"; p.Size=Vector3.new(0.16,0.16,0.16)
+   p.Shape=Enum.PartType.Ball
+   p.Material=Enum.Material.Neon; p.Color=S.auraCircleColor; p.Transparency=0.05
+   p.CanCollide=false; p.CanTouch=false; p.CanQuery=false; p.Massless=true; p.Anchored=false; p.Parent=folder
+   local w=Instance.new("Weld"); w.Part0=head; w.Part1=p
+   w.C0=CFrame.new(math.cos(angle)*S.auraCircleRadius,0.6,math.sin(angle)*S.auraCircleRadius); w.Parent=p
+   p.CFrame=head.CFrame*w.C0
+  end
+ end
+
+ if S.orbit and root and not invOn then
   local folder=Instance.new("Folder"); folder.Name="XT_Orbit"; folder.Parent=visFolder
   for i=1,8 do
    local p=Instance.new("Part"); p.Name="XT_OrbitDot"; p.Size=Vector3.new(0.2,0.2,0.2)
@@ -952,7 +1018,7 @@ function rebuildVisuals()
   end
  end
 
- if S.selfRing and root then
+ if S.selfRing and root and not invOn then
   local folder=Instance.new("Folder"); folder.Name="XT_SelfRing"; folder.Parent=visFolder
   for i=1,32 do
    local p=Instance.new("Part"); p.Name="XT_RingDot"; p.Size=Vector3.new(0.18,0.18,0.18)
@@ -961,7 +1027,7 @@ function rebuildVisuals()
   end
  end
 
- if S.hat and head then
+ if S.hat and head and not invOn then
   local hatFolder=Instance.new("Folder"); hatFolder.Name="XT_Hat"; hatFolder.Parent=visFolder
   local function weld(part,offset,angles)
    local w=Instance.new("Weld"); w.Part0=head; w.Part1=part
@@ -1104,30 +1170,42 @@ task.spawn(function()
  end
 end)
 
--- ================= INVISIBLE =================
-local function applyInvisible(on)
+-- ================= INVISIBLE (реплицируемый Transparency) =================
+local function invApplyOnce(on)
  local c=getChar(); if not c then return end
  for _,part in ipairs(c:GetDescendants()) do
   if part:IsA("BasePart") then
-   pcall(function() part.LocalTransparencyModifier=on and S.invisibleTransparency or 0 end)
+   part.Transparency = on and S.invisibleTransparency or 0
+   part.LocalTransparencyModifier = 0
   elseif part:IsA("Decal") or part:IsA("Texture") then
-   pcall(function() part.Transparency=on and 1 or 0 end)
+   part.Transparency = on and 1 or 0
+  elseif part:IsA("Trail") or part:IsA("ParticleEmitter") or part:IsA("Fire") or part:IsA("Smoke") then
+   part.Enabled = not on
+  elseif part:IsA("Accessory") then
+   for _,h in ipairs(part:GetChildren()) do
+    if h:IsA("BasePart") then
+     h.Transparency = on and S.invisibleTransparency or 0
+     h.LocalTransparencyModifier = 0
+    end
+   end
+  elseif part:IsA("Humanoid") then
+   part.DisplayDistanceType = on and Enum.HumanoidDisplayDistanceType.None or Enum.HumanoidDisplayDistanceType.Viewer
   end
  end
 end
-task.spawn(function()
- while true do
-  task.wait(0.15)
-  if unloaded then break end
-  if S.invisible then applyInvisible(true) end
- end
-end)
+
+regConn(RS.RenderStepped:Connect(function()
+ if unloaded then return end
+ if S.invisible then invApplyOnce(true) end
+end))
+
 regConn(UIS.InputBegan:Connect(function(i,gp)
  if gp or unloaded then return end
  if S.invisibleKey and (i.KeyCode==S.invisibleKey or i.UserInputType==S.invisibleKey) then
   S.invisible=not S.invisible
-  applyInvisible(S.invisible)
-  if not S.invisible then applyInvisible(false) end
+  invApplyOnce(S.invisible)
+  if not S.invisible then invApplyOnce(false) end
+  rebuildVisuals()
  end
 end))
 
@@ -1253,6 +1331,25 @@ task.spawn(function()
       idx=idx+1
       local a=orbitPhase+(idx/8)*math.pi*2
       p.Position=croot.Position+Vector3.new(math.cos(a)*S.orbitRadius,math.sin(a*2)*1.2,math.sin(a)*S.orbitRadius)
+     end
+    end
+   end
+  end
+  if S.haloRing and croot then
+   local vf=getChar() and getChar():FindFirstChild("XT_Visuals")
+   local folder=vf and vf:FindFirstChild("XT_HaloRing")
+   if folder then
+    local head=getHead()
+    if head then
+     local n=math.clamp(S.haloDots,8,64)
+     local R=S.haloRadius; local H=S.haloHeight
+     local idx=0
+     for _,p in ipairs(folder:GetChildren()) do
+      if p:IsA("BasePart") and p.Name=="XT_HaloDot" then
+       idx=idx+1
+       local a=(idx/n)*math.pi*2+(tick()*S.haloSpeed)
+       p.CFrame=head.CFrame*CFrame.new(math.cos(a)*R,H,math.sin(a)*R)
+      end
      end
     end
    end
@@ -1469,7 +1566,7 @@ task.spawn(function()
    end
   end
   local c=LP.Character
-  if c then
+  if c and not S.invisible then
    for _,part in ipairs(c:GetDescendants()) do
     if part:IsA("BasePart") then
      local nm=part.Name
@@ -1652,7 +1749,8 @@ local secChams=newSection(pageVisuals,"chams")
 local secWorld=newSection(pageVisuals,"world")
 local secVisuals=newSection(pageVisuals,"fx")
 local secHats=newSection(pageVisuals,"hats")
-S.subTabs["Visuals"]={"esp","chams","world","fx","hats"}
+local secHalo=newSection(pageVisuals,"halo")
+S.subTabs["Visuals"]={"esp","chams","world","fx","hats","halo"}
 
 sectionTitle(secEsp,"ESP — BOX & INFO")
 toggleRow(secEsp,"ESP Enabled","esp",S)
@@ -1760,6 +1858,19 @@ colorRow(secHats,"Hat Color",S.hatColor,function(c) S.hatColor=c; rebuildVisuals
 colorRow(secHats,"Hat Color 2",S.hatColor2,function(c) S.hatColor2=c; rebuildVisuals() end)
 finalizeSection(secHats)
 
+sectionTitle(secHalo,"HALO RING")
+toggleRow(secHalo,"Halo Ring (над головой)","haloRing",S,rebuildVisuals)
+colorRow(secHalo,"Halo Color",S.haloColor,function(c) S.haloColor=c; rebuildVisuals() end)
+sliderRow(secHalo,"Halo Radius x10",2,20,7,function(v) S.haloRadius=v/10; rebuildVisuals() end)
+sliderRow(secHalo,"Halo Dots",8,64,32,function(v) S.haloDots=v; rebuildVisuals() end)
+sliderRow(secHalo,"Halo Height x10",0,40,14,function(v) S.haloHeight=v/10; rebuildVisuals() end)
+sliderRow(secHalo,"Halo Thickness x100",1,20,11,function(v) S.haloThickness=v/100; rebuildVisuals() end)
+sliderRow(secHalo,"Halo Brightness x10",5,50,12,function(v) S.haloBrightness=v/10; rebuildVisuals() end)
+sliderRow(secHalo,"Halo Light Range",1,20,3,function(v) S.haloLightRange=v; rebuildVisuals() end)
+sliderRow(secHalo,"Halo Transparency x100",0,90,0,function(v) S.haloTransparency=v/100; rebuildVisuals() end)
+sliderRow(secHalo,"Halo Speed x10",0,100,20,function(v) S.haloSpeed=v/10; rebuildVisuals() end)
+finalizeSection(secHalo)
+
 local pageMove=newPage("Movement")
 local secFly=newSection(pageMove,"fly")
 local secWalk=newSection(pageMove,"walk")
@@ -1795,8 +1906,8 @@ sliderRow(secMMisc,"Bhop Speed",10,100,22,function(v) S.bhopSpeed=v end)
 finalizeSection(secMMisc)
 
 sectionTitle(secInvis,"INVISIBLE")
-toggleRow(secInvis,"Invisible Enabled","invisible",S,function(v) applyInvisible(v) end)
-sliderRow(secInvis,"Transparency x100",10,90,65,function(v) S.invisibleTransparency=v/100; applyInvisible(S.invisible) end)
+toggleRow(secInvis,"Invisible Enabled","invisible",S,function(v) invApplyOnce(v); rebuildVisuals() end)
+sliderRow(secInvis,"Transparency x100",10,100,100,function(v) S.invisibleTransparency=v/100; invApplyOnce(S.invisible) end)
 keyRow(secInvis,"Invisible Key",S.invisibleKey,function(k) S.invisibleKey=k end)
 finalizeSection(secInvis)
 
@@ -1973,6 +2084,7 @@ regConn(LP.CharacterAdded:Connect(function()
  if unloaded then return end
  rebuildVisuals(); applyHitboxes()
  if S.fly then task.wait(0.5); flyStart() end
+ if S.invisible then invApplyOnce(true) end
 end))
 
 task.defer(function()
