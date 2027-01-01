@@ -1170,45 +1170,6 @@ task.spawn(function()
  end
 end)
 
--- ================= INVISIBLE (реплицируемый Transparency) =================
-local function invApplyOnce(on)
- local c=getChar(); if not c then return end
- for _,part in ipairs(c:GetDescendants()) do
-  if part:IsA("BasePart") then
-   part.Transparency = on and S.invisibleTransparency or 0
-   part.LocalTransparencyModifier = 0
-  elseif part:IsA("Decal") or part:IsA("Texture") then
-   part.Transparency = on and 1 or 0
-  elseif part:IsA("Trail") or part:IsA("ParticleEmitter") or part:IsA("Fire") or part:IsA("Smoke") then
-   part.Enabled = not on
-  elseif part:IsA("Accessory") then
-   for _,h in ipairs(part:GetChildren()) do
-    if h:IsA("BasePart") then
-     h.Transparency = on and S.invisibleTransparency or 0
-     h.LocalTransparencyModifier = 0
-    end
-   end
-  elseif part:IsA("Humanoid") then
-   part.DisplayDistanceType = on and Enum.HumanoidDisplayDistanceType.None or Enum.HumanoidDisplayDistanceType.Viewer
-  end
- end
-end
-
-regConn(RS.RenderStepped:Connect(function()
- if unloaded then return end
- if S.invisible then invApplyOnce(true) end
-end))
-
-regConn(UIS.InputBegan:Connect(function(i,gp)
- if gp or unloaded then return end
- if S.invisibleKey and (i.KeyCode==S.invisibleKey or i.UserInputType==S.invisibleKey) then
-  S.invisible=not S.invisible
-  invApplyOnce(S.invisible)
-  if not S.invisible then invApplyOnce(false) end
-  rebuildVisuals()
- end
-end))
-
 -- ================= ESP =================
 local espLayer=regInst(mk("Frame",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,ZIndex=10},gui))
 local pool={}
@@ -1540,49 +1501,91 @@ task.spawn(function()
   end
  end
 end)
+-- ================= CHAMS (HIGHLIGHT STYLE) =================
+local chamsHighlights={}
 
--- ================= CHAMS =================
-local function restoreMaterial(p)
- if p:GetAttribute("XT_Chams") then
-  p.Material=p:GetAttribute("XT_OrigMat") or Enum.Material.Plastic
-  p.Color=p:GetAttribute("XT_OrigColor") or Color3.fromRGB(255,255,255)
-  p:SetAttribute("XT_Chams",nil)
+local function clearChams()
+ for plr,hl in pairs(chamsHighlights) do
+  if hl and hl.Parent then pcall(function() hl:Destroy() end) end
+ end
+ chamsHighlights={}
+end
+
+local function applyChamsToPlayer(plr,color,visible)
+ if not plr or not plr.Character then return end
+ local ch=plr.Character
+ local hl=chamsHighlights[plr]
+ if not hl or not hl.Parent then
+  hl=Instance.new("Highlight")
+  hl.Name="XT_Chams"
+  hl.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+  hl.Parent=ch
+  chamsHighlights[plr]=hl
+ end
+ hl.Enabled=true
+ hl.FillColor=color
+ hl.OutlineColor=color
+ if visible then
+  hl.FillTransparency=0.35
+  hl.OutlineTransparency=0
+ else
+  hl.FillTransparency=0.75
+  hl.OutlineTransparency=0.3
  end
 end
-local function applyChams(p,color)
- if not p:GetAttribute("XT_Chams") then p:SetAttribute("XT_OrigMat",p.Material); p:SetAttribute("XT_OrigColor",p.Color); p:SetAttribute("XT_Chams",true) end
- p.Material=Enum.Material.ForceField; p.Color=color
+
+local function restoreChams(plr)
+ local hl=chamsHighlights[plr]
+ if hl and hl.Parent then pcall(function() hl:Destroy() end) end
+ chamsHighlights[plr]=nil
 end
+
 task.spawn(function()
  while true do
-  task.wait(0.5)
+  task.wait(0.25)
   if unloaded then break end
   local xcol=S.xmasChams and xmasColor(tick()) or S.chamsColor
+  local activePlayers={}
   for _,plr in ipairs(Players:GetPlayers()) do
-   if plr~=LP and plr.Character then
-    local ch=plr.Character; local v=true; if S.chamsVisible then v=vis(ch) end
-    local active=S.chams and S.chamsPlayers and v
-    for _,part in ipairs(ch:GetDescendants()) do if part:IsA("BasePart") then if active then applyChams(part,xcol) else restoreMaterial(part) end end end
+   if plr~=LP and plr.Character and S.chams and S.chamsPlayers then
+    local v=true
+    if S.chamsVisible then v=vis(plr.Character) end
+    applyChamsToPlayer(plr,xcol,v)
+    activePlayers[plr]=true
    end
   end
+  for plr,hl in pairs(chamsHighlights) do
+   if not activePlayers[plr] then restoreChams(plr) end
+  end
   local c=LP.Character
-  if c and not S.invisible then
-   for _,part in ipairs(c:GetDescendants()) do
-    if part:IsA("BasePart") then
-     local nm=part.Name
-     local isBody=nm:match("Torso") or nm:match("UpperTorso") or nm:match("LowerTorso") or nm:match("UpperLeg") or nm:match("LowerLeg") or nm:match("Leg")
-     local isHead=nm:match("Head"); local isHand=nm:match("Hand") or nm:match("Arm")
-     local should=false
-     if S.chams and S.chamsOwnAll then should=true
-     elseif S.chams and S.chamsOwnBody and isBody then should=true
-     elseif S.chams and S.chamsOwnHead and isHead then should=true
-     elseif S.chams and S.chamsOwnHands and isHand then should=true end
-     if should then applyChams(part,xcol) else restoreMaterial(part) end
+  if c then
+   local selfActive=false
+   if S.chams and (S.chamsOwnAll or S.chamsOwnBody or S.chamsOwnHead or S.chamsOwnHands) then selfActive=true end
+   if selfActive then
+    local hl=chamsHighlights[LP]
+    if not hl or not hl.Parent then
+     hl=Instance.new("Highlight")
+     hl.Name="XT_ChamsSelf"
+     hl.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+     hl.Parent=c
+     chamsHighlights[LP]=hl
     end
+    hl.Enabled=true
+    hl.FillColor=xcol
+    hl.OutlineColor=xcol
+    hl.FillTransparency=0.45
+    hl.OutlineTransparency=0
+   else
+    local hl=chamsHighlights[LP]
+    if hl then restoreChams(LP) end
    end
   end
  end
 end)
+
+function clearVisualsChams()
+ clearChams()
+end
 
 -- ================= AIMBOT =================
 local function getAimTarget(fov,maxDist,visOnly,skipTeam,skipKnocked)
@@ -1875,8 +1878,7 @@ local pageMove=newPage("Movement")
 local secFly=newSection(pageMove,"fly")
 local secWalk=newSection(pageMove,"walk")
 local secMMisc=newSection(pageMove,"misc")
-local secInvis=newSection(pageMove,"invisible")
-S.subTabs["Movement"]={"fly","walk","misc","invisible"}
+S.subTabs["Movement"]={"fly","walk","misc"}
 
 sectionTitle(secFly,"FLY")
 toggleRow(secFly,"Fly","fly",S,function(v) setFly(v) end)
@@ -1904,12 +1906,6 @@ sliderRow(secMMisc,"Speed x",1,5,1,function(v) S.speedMult=v end)
 toggleRow(secMMisc,"Bunny Hop","bhop",S)
 sliderRow(secMMisc,"Bhop Speed",10,100,22,function(v) S.bhopSpeed=v end)
 finalizeSection(secMMisc)
-
-sectionTitle(secInvis,"INVISIBLE")
-toggleRow(secInvis,"Invisible Enabled","invisible",S,function(v) invApplyOnce(v); rebuildVisuals() end)
-sliderRow(secInvis,"Transparency x100",10,100,100,function(v) S.invisibleTransparency=v/100; invApplyOnce(S.invisible) end)
-keyRow(secInvis,"Invisible Key",S.invisibleKey,function(k) S.invisibleKey=k end)
-finalizeSection(secInvis)
 
 local pageMisc=newPage("Misc")
 local secHitboxes=newSection(pageMisc,"hitboxes")
